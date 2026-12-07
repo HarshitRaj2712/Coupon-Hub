@@ -1,20 +1,19 @@
 import React, { useEffect, useState, useContext } from "react";
 import { useSearchParams } from "react-router-dom";
-import axios from "../api/axios";
+import api, { getAccessToken } from "../api/axios";
 import CouponCard from "../components/CouponCard";
 import CouponSkeleton from "../components/CouponSkeleton";
 import CouponModal from "../components/CouponModal";
 import LoginRequiredModal from "../components/LoginRequiredModal";
 import { AuthContext } from "../contexts/AuthContext";
 
-const API_BASE = "https://coupon-hub-1.onrender.com/api";
-
 export default function SearchResults() {
   const [searchParams] = useSearchParams();
   const q = searchParams.get("q") || "";
 
   const { user, token } = useContext(AuthContext);
-  const accessToken = token || localStorage.getItem("token");
+  const accessToken = token || getAccessToken();
+  const currentUserId = user?.id || user?._id;
 
   const [coupons, setCoupons] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -23,14 +22,16 @@ export default function SearchResults() {
 
   /* ================= FETCH SEARCH RESULTS ================= */
   useEffect(() => {
-    if (!q) return;
+    if (!q) {
+      setCoupons([]);
+      setLoading(false);
+      return;
+    }
 
     async function fetchResults() {
       try {
         setLoading(true);
-        const res = await axios.get(
-          `${API_BASE}/coupons?search=${encodeURIComponent(q)}`
-        );
+        const res = await api.get(`/coupons?search=${encodeURIComponent(q)}`);
         setCoupons(res.data.coupons || []);
       } catch (err) {
         console.error("Search fetch failed", err);
@@ -60,20 +61,14 @@ export default function SearchResults() {
     }
 
     try {
-      await axios.post(
-        `${API_BASE}/coupons/${id}/save`,
-        {},
-        {
-          
-        }
-      );
+      await api.post(`/coupons/${id}/save`);
 
       setCoupons((prev) =>
         prev.map((c) =>
           c._id === id
             ? {
                 ...c,
-                savedBy: [...(c.savedBy || []), user._id],
+                savedBy: [...(c.savedBy || []), currentUserId],
               }
             : c
         )
@@ -91,14 +86,7 @@ export default function SearchResults() {
     }
 
     try {
-      await axios.delete(
-        `${API_BASE}/coupons/${id}/save`,
-        {
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-          },
-        }
-      );
+      await api.delete(`/coupons/${id}/save`);
 
       setCoupons((prev) =>
         prev.map((c) =>
@@ -106,7 +94,7 @@ export default function SearchResults() {
             ? {
                 ...c,
                 savedBy: (c.savedBy || []).filter(
-                  (uid) => uid !== user._id
+                  (uid) => String(uid) !== String(currentUserId)
                 ),
               }
             : c

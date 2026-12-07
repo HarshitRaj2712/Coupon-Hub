@@ -22,14 +22,24 @@ function generateRefreshTokenString() {
 }
 
 // cookie options for refresh token
-function cookieOptions() {
-  const secure = process.env.COOKIE_SECURE === 'true';
+function baseCookieOptions() {
+  const isProd = process.env.NODE_ENV === 'production';
+  const secure = process.env.COOKIE_SECURE
+    ? process.env.COOKIE_SECURE === 'true'
+    : isProd;
+
   return {
     httpOnly: true,
     secure,
-    sameSite: 'lax',
+    sameSite: secure ? 'none' : 'lax',
     path: '/api/auth', // only send cookie to auth routes
-    maxAge: REFRESH_TOKEN_EXPIRES_DAYS * 24 * 60 * 60 * 1000
+  };
+}
+
+function cookieOptions() {
+  return {
+    ...baseCookieOptions(),
+    maxAge: REFRESH_TOKEN_EXPIRES_DAYS * 24 * 60 * 60 * 1000,
   };
 }
 
@@ -152,7 +162,7 @@ router.post('/logout', async (req, res) => {
     const refreshTokenString = req.cookies?.refreshToken;
     if (refreshTokenString) {
       await RefreshToken.deleteOne({ token: refreshTokenString }); // remove from DB
-      res.clearCookie('refreshToken', cookieOptions());
+      res.clearCookie('refreshToken', baseCookieOptions());
     }
     res.json({ ok: true });
   } catch (err) {

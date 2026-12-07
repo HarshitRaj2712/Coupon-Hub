@@ -1,10 +1,8 @@
 // src/pages/AdminReports.jsx
 import React, { useEffect, useState } from "react";
-import axios from "axios";
+import api from "../api/axios";
 import toast from "react-hot-toast";
 import { readEvents, clearEvents, trackEvent } from "../utils/analytics";
-
-const API_BASE = "https://coupon-hub-1.onrender.com/api";
 
 /* ---------- helpers (localStorage based) ---------- */
 function getReportedStatus(id) {
@@ -59,7 +57,7 @@ export default function AdminReports() {
       setLoading(true);
 
       // fetch coupons from backend
-      const res = await axios.get(`${API_BASE}/coupons`);
+      const res = await api.get("/coupons");
       const allCoupons = res.data.coupons || [];
       setCoupons(allCoupons);
 

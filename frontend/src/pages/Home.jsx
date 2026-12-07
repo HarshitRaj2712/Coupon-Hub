@@ -1,6 +1,6 @@
 // src/pages/Home.jsx
 import React, { useEffect, useState } from "react";
-import axios from "axios";
+import api from "../api/axios";
 import CouponList from "../components/CouponList";
 import HeroSlider from "../components/HeroSlider";
 import TopStores from "../components/TopStores";
@@ -8,8 +8,6 @@ import CouponSkeleton from "../components/CouponSkeleton";
 import DealsOfTheDay from "../components/DealsOfDay";
 import RecentlyViewed from "../components/RecentlyViewed";
 
-
-const API_BASE = "https://coupon-hub-1.onrender.com/api";
 
 export default function Home() {
   const [coupons, setCoupons] = useState([]);
@@ -28,7 +26,7 @@ export default function Home() {
     async function fetchCoupons() {
       try {
         setLoading(true);
-        const res = await axios.get(`${API_BASE}/coupons`);
+        const res = await api.get("/coupons");
         setCoupons(res.data.coupons || []);
         setFiltered(res.data.coupons || []);
       } catch (err) {

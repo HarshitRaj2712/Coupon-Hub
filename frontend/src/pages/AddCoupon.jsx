@@ -1,10 +1,8 @@
 // src/pages/AddCoupon.jsx
 import React, { useContext, useState } from "react";
-import axios from "axios";
 import toast from "react-hot-toast";
+import api, { getAccessToken } from "../api/axios";
 import { AuthContext } from "../contexts/AuthContext";
-
-const API_BASE = "https://coupon-hub-1.onrender.com/api";
 
 /* CATEGORY OPTIONS */
 const CATEGORIES = [
@@ -51,7 +49,7 @@ export default function AddCoupon() {
       return;
     }
 
-    const accessToken = token || localStorage.getItem("token");
+    const accessToken = token || getAccessToken();
     if (!accessToken) {
       toast.error("Session expired. Please login again.");
       return;
@@ -60,15 +58,7 @@ export default function AddCoupon() {
     try {
       setLoading(true);
 
-      await axios.post(
-        `${API_BASE}/coupons`,
-        form,
-        {
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-          },
-        }
-      );
+      await api.post("/coupons", form);
 
       toast.success("Coupon added!");
 

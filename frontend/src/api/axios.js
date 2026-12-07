@@ -1,10 +1,12 @@
 // src/api/axios.js
 import axios from 'axios';
 
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:5000';
+const rawBase = import.meta.env.VITE_API_BASE || 'http://localhost:5000';
+export const API_ORIGIN = rawBase.trim().replace(/\/+$/, '').replace(/\/api$/, '');
+export const API_BASE = `${API_ORIGIN}/api`;
 
 const api = axios.create({
-  baseURL: API_BASE ,
+  baseURL: API_BASE,
   headers: { 'Content-Type': 'application/json' },
   withCredentials: true // IMPORTANT: allows sending/receiving cookies (refresh token)
 });
@@ -23,6 +25,7 @@ export function setAccessToken(token) {
 
 export function clearSession() {
   localStorage.removeItem('accessToken');
+  localStorage.removeItem('token');
   localStorage.removeItem('user');
 }
 
@@ -75,7 +78,7 @@ api.interceptors.response.use(
 
       try {
         const refreshResponse = await axios.post(
-          `${API_BASE}/api/auth/refresh`,
+          `${API_BASE}/auth/refresh`,
           {},
           { withCredentials: true }
         );

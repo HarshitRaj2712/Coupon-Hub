@@ -1,5 +1,5 @@
 import React, { createContext, useEffect, useState } from "react";
-import api, { setAccessToken, clearSession } from "../api/axios";
+import api, { getAccessToken, setAccessToken, clearSession } from "../api/axios";
 
 export const AuthContext = createContext(null);
 
@@ -9,7 +9,7 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const storedToken = localStorage.getItem("token");
+    const storedToken = getAccessToken() || localStorage.getItem("token");
     const storedUser = localStorage.getItem("user");
 
     if (storedToken) {

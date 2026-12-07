@@ -1,9 +1,35 @@
 const express = require("express");
+const mongoose = require("mongoose");
 const router = express.Router();
 const Coupon = require("../models/Coupon");
 const { requireAuth } = require("../middleware/auth");
 const requireAdmin = require("../middleware/requireAdmin");
 
+const ALLOWED_COUPON_FIELDS = [
+  "title",
+  "store",
+  "category",
+  "code",
+  "description",
+  "discountType",
+  "discountValue",
+  "sourceUrl",
+  "expiryDate",
+];
+
+function pickCouponFields(body = {}) {
+  const data = {};
+  for (const field of ALLOWED_COUPON_FIELDS) {
+    if (body[field] !== undefined) {
+      data[field] = body[field];
+    }
+  }
+  return data;
+}
+
+function isValidObjectId(id) {
+  return mongoose.Types.ObjectId.isValid(id);
+}
 
 /* ============================
    ADD COUPON
@@ -12,7 +38,7 @@ const requireAdmin = require("../middleware/requireAdmin");
 router.post("/", requireAuth, async (req, res) => {
   try {
     const coupon = new Coupon({
-      ...req.body,
+      ...pickCouponFields(req.body),
       createdBy: req.user.id,
     });
 
@@ -20,6 +46,9 @@ router.post("/", requireAuth, async (req, res) => {
     res.status(201).json({ coupon });
   } catch (err) {
     console.error("Add coupon error:", err);
+    if (err.name === "ValidationError") {
+      return res.status(400).json({ message: err.message });
+    }
     res.status(500).json({ message: "Failed to add coupon" });
   }
 });
@@ -59,17 +88,97 @@ router.get("/", async (req, res) => {
     const totalPages = Math.ceil(total / limitNum);
 
     res.json({ coupons, total, page: pageNum, totalPages });
-  } catch {
+  } catch (err) {
+    console.error("Fetch coupons error:", err);
     res.status(500).json({ message: "Failed to fetch coupons" });
   }
 });
 
+/* ============================
+   MY COUPONS
+   GET /api/coupons/my/list
+============================ */
+router.get("/my/list", requireAuth, async (req, res) => {
+  try {
+    const coupons = await Coupon.find({
+      createdBy: req.user.id,
+      expiryDate: { $gte: new Date() },
+    }).sort({ createdAt: -1 });
+
+    res.json({ coupons });
+  } catch (err) {
+    console.error("Fetch my coupons error:", err);
+    res.status(500).json({ message: "Failed to fetch my coupons" });
+  }
+});
+
+/* ============================
+   SAVED COUPONS
+   GET /api/coupons/saved/list
+============================ */
+router.get("/saved/list", requireAuth, async (req, res) => {
+  try {
+    const coupons = await Coupon.find({
+      savedBy: req.user.id,
+      expiryDate: { $gte: new Date() },
+    });
+
+    res.json({ coupons });
+  } catch (err) {
+    console.error("Fetch saved coupons error:", err);
+    res.status(500).json({ message: "Failed to fetch saved coupons" });
+  }
+});
+
+/* ============================
+   ADMIN: GET ALL COUPONS
+   GET /api/coupons/admin/all
+============================ */
+router.get("/admin/all", requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const coupons = await Coupon.find({})
+      .sort({ createdAt: -1 })
+      .populate("createdBy", "name email");
+
+    res.json({ coupons });
+  } catch (err) {
+    console.error("Admin fetch all coupons error:", err);
+    res.status(500).json({ message: "Failed to fetch all coupons" });
+  }
+});
+
+/* ============================
+   ADMIN DELETE ANY COUPON
+   DELETE /api/coupons/admin/:id
+============================ */
+router.delete("/admin/:id", requireAuth, requireAdmin, async (req, res) => {
+  if (!isValidObjectId(req.params.id)) {
+    return res.status(400).json({ message: "Invalid coupon ID" });
+  }
+
+  try {
+    const deleted = await Coupon.findByIdAndDelete(req.params.id);
+
+    if (!deleted) {
+      return res.status(404).json({ message: "Coupon not found" });
+    }
+
+    res.json({ message: "Coupon deleted by admin" });
+  } catch (err) {
+    console.error("Admin delete error:", err);
+    res.status(500).json({ message: "Admin delete failed" });
+  }
+});
 
 /* ============================
    GET SINGLE COUPON (EDIT)
    GET /api/coupons/:id
 ============================ */
 router.get("/:id", requireAuth, async (req, res) => {
+  if (!isValidObjectId(req.params.id)) {
+    return res.status(400).json({ message: "Invalid coupon ID" });
+  }
+
   try {
     const coupon = await Coupon.findOne({
       _id: req.params.id,
@@ -82,8 +191,6 @@ router.get("/:id", requireAuth, async (req, res) => {
 
     await Coupon.findByIdAndUpdate(req.params.id, { $inc: { views: 1 } });
 
-
-    // 🚫 BLOCK ACCESS TO EXPIRED COUPON
     if (coupon.expiryDate < new Date()) {
       return res.status(400).json({ message: "Coupon has expired" });
     }
@@ -100,6 +207,10 @@ router.get("/:id", requireAuth, async (req, res) => {
    PUT /api/coupons/:id
 ============================ */
 router.put("/:id", requireAuth, async (req, res) => {
+  if (!isValidObjectId(req.params.id)) {
+    return res.status(400).json({ message: "Invalid coupon ID" });
+  }
+
   try {
     const coupon = await Coupon.findOne({
       _id: req.params.id,
@@ -110,19 +221,21 @@ router.put("/:id", requireAuth, async (req, res) => {
       return res.status(404).json({ message: "Coupon not found" });
     }
 
-    // 🚫 PREVENT EDITING EXPIRED COUPONS
     if (coupon.expiryDate < new Date()) {
       return res
         .status(400)
         .json({ message: "Coupon has expired and cannot be edited" });
     }
 
-    Object.assign(coupon, req.body);
+    Object.assign(coupon, pickCouponFields(req.body));
     await coupon.save();
 
     res.json({ coupon });
   } catch (err) {
     console.error("Update coupon error:", err);
+    if (err.name === "ValidationError") {
+      return res.status(400).json({ message: err.message });
+    }
     res.status(500).json({ message: "Update failed" });
   }
 });
@@ -132,6 +245,10 @@ router.put("/:id", requireAuth, async (req, res) => {
    DELETE /api/coupons/:id
 ============================ */
 router.delete("/:id", requireAuth, async (req, res) => {
+  if (!isValidObjectId(req.params.id)) {
+    return res.status(400).json({ message: "Invalid coupon ID" });
+  }
+
   try {
     const deleted = await Coupon.findOneAndDelete({
       _id: req.params.id,
@@ -150,126 +267,55 @@ router.delete("/:id", requireAuth, async (req, res) => {
 });
 
 /* ============================
-   MY COUPONS
-   GET /api/coupons/my/list
-============================ */
-router.get("/my/list", requireAuth, async (req, res) => {
-  try {
-    const coupons = await Coupon.find({
-      createdBy: req.user.id,
-      expiryDate: { $gte: new Date() },
-    }).sort({ createdAt: -1 });
-
-    res.json({ coupons });
-  } catch (err) {
-    res.status(500).json({ message: "Failed to fetch my coupons" });
-  }
-});
-
-/* ============================
-   SAVED COUPONS
-   GET /api/coupons/saved/list
-============================ */
-router.get("/saved/list", requireAuth, async (req, res) => {
-  try {
-    const coupons = await Coupon.find({
-      savedBy: req.user.id,
-      expiryDate: { $gte: new Date() },
-    });
-
-    res.json({ coupons });
-  } catch (err) {
-    res.status(500).json({ message: "Failed to fetch saved coupons" });
-  }
-});
-
-/* ============================
    SAVE / UNSAVE COUPON
 ============================ */
 router.post("/:id/save", requireAuth, async (req, res) => {
-  await Coupon.findByIdAndUpdate(req.params.id, {
-    $addToSet: { savedBy: req.user.id },
-    $inc: { savesCount: 1 },
-  });
-  res.json({ saved: true });
+  if (!isValidObjectId(req.params.id)) {
+    return res.status(400).json({ message: "Invalid coupon ID" });
+  }
+
+  try {
+    const exists = await Coupon.exists({ _id: req.params.id });
+    if (!exists) {
+      return res.status(404).json({ message: "Coupon not found" });
+    }
+
+    await Coupon.updateOne(
+      { _id: req.params.id, savedBy: { $ne: req.user.id } },
+      { $addToSet: { savedBy: req.user.id }, $inc: { savesCount: 1 } }
+    );
+
+    res.json({ saved: true });
+  } catch (err) {
+    console.error("Save coupon error:", err);
+    res.status(500).json({ message: "Failed to save coupon" });
+  }
 });
 
 router.delete("/:id/save", requireAuth, async (req, res) => {
-  await Coupon.findByIdAndUpdate(req.params.id, {
-    $pull: { savedBy: req.user.id },
-    $inc: { savesCount: -1 },
-  });
-  res.json({ saved: false });
-});
-
-
-
-// ============================
-// ADMIN DELETE ANY COUPON
-// DELETE /api/coupons/admin/:id
-// ============================
-router.delete(
-  "/admin/:id",
-  requireAuth,
-  requireAdmin,
-  async (req, res) => {
-    try {
-      const deleted = await Coupon.findByIdAndDelete(req.params.id);
-
-      if (!deleted) {
-        return res.status(404).json({ message: "Coupon not found" });
-      }
-
-      res.json({ message: "Coupon deleted by admin" });
-    } catch (err) {
-      res.status(500).json({ message: "Admin delete failed" });
-    }
+  if (!isValidObjectId(req.params.id)) {
+    return res.status(400).json({ message: "Invalid coupon ID" });
   }
-);
 
-// ============================
-// ADMIN: GET ALL COUPONS
-// GET /api/coupons/admin/all
-// ============================
-router.get(
-  "/admin/all",
-  requireAuth,
-  requireAdmin,
-  async (req, res) => {
-    try {
-      const coupons = await Coupon.find()
-        .sort({ createdAt: -1 })
-        .populate("createdBy", "name email");
-
-      res.json({ coupons });
-    } catch (err) {
-      res.status(500).json({ message: "Failed to fetch all coupons" });
-    }
-  }
-);
-
-// ============================
-// ADMIN: GET ALL COUPONS
-// GET /api/coupons/admin/all
-// ============================
-router.get("/admin/all", requireAuth, async (req, res) => {
   try {
-    // 🔒 Admin check
-    if (!req.user.roles?.includes("admin")) {
-      return res.status(403).json({ message: "Forbidden" });
+    const exists = await Coupon.exists({ _id: req.params.id });
+    if (!exists) {
+      return res.status(404).json({ message: "Coupon not found" });
     }
 
-    const coupons = await Coupon.find({})
-      .sort({ createdAt: -1 })
-      .populate("createdBy", "name email");
+    await Coupon.updateOne(
+      { _id: req.params.id, savedBy: req.user.id },
+      {
+        $pull: { savedBy: req.user.id },
+        $inc: { savesCount: -1 },
+      }
+    );
 
-    res.json({ coupons });
+    res.json({ saved: false });
   } catch (err) {
-    console.error("Admin fetch all coupons error:", err);
-    res.status(500).json({ message: "Failed to fetch coupons" });
+    console.error("Unsave coupon error:", err);
+    res.status(500).json({ message: "Failed to unsave coupon" });
   }
 });
-
-
 
 module.exports = router;

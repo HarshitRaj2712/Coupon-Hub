@@ -1,20 +1,16 @@
 import React, { useState, useContext, useEffect } from "react";
 import toast from "react-hot-toast";
 import { X, Copy, ExternalLink, Bookmark } from "lucide-react";
-import axios from "axios";
+import api from "../api/axios";
 import { AuthContext } from "../contexts/AuthContext";
 import { trackEvent } from "../utils/analytics";
 
-const API_BASE = "https://coupon-hub-1.onrender.com/api";
-
 export default function CouponModal({ coupon, onClose }) {
-  const { user, token } = useContext(AuthContext);
+  const { user } = useContext(AuthContext);
 
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
-
-  if (!coupon) return null;
 
   const {
     _id = "",
@@ -27,10 +23,11 @@ export default function CouponModal({ coupon, onClose }) {
     description = "",
     sourceUrl = "#",
     savedBy = [],
-  } = coupon;
+  } = coupon || {};
 
   useEffect(() => {
-    if (user && savedBy.includes(user.id)) {
+    const userId = user?.id || user?._id;
+    if (userId && savedBy.some((id) => String(id) === String(userId))) {
       setSaved(true);
     } else {
       setSaved(false);
@@ -38,26 +35,28 @@ export default function CouponModal({ coupon, onClose }) {
   }, [user, savedBy]);
 
   /* ================= RECENTLY VIEWED (FRONTEND ONLY) ================= */
-useEffect(() => {
-  if (!coupon || !_id) return;
+  useEffect(() => {
+    if (!coupon || !_id) return;
 
-  const existing =
-    JSON.parse(localStorage.getItem("recentCoupons")) || [];
+    const existing =
+      JSON.parse(localStorage.getItem("recentCoupons")) || [];
 
-  const updated = [
-    {
-      _id,
-      title,
-      store,
-    },
-    ...existing.filter((c) => c._id !== _id),
-  ].slice(0, 6); // keep last 6 viewed
+    const updated = [
+      {
+        _id,
+        title,
+        store,
+      },
+      ...existing.filter((c) => c._id !== _id),
+    ].slice(0, 6); // keep last 6 viewed
 
-  localStorage.setItem(
-    "recentCoupons",
-    JSON.stringify(updated)
-  );
-}, [_id, title, store]);
+    localStorage.setItem(
+      "recentCoupons",
+      JSON.stringify(updated)
+    );
+  }, [coupon, _id, title, store]);
+
+  if (!coupon) return null;
 
 
   const discountText =
@@ -87,18 +86,11 @@ useEffect(() => {
       setSaving(true);
 
       if (!saved) {
-        await axios.post(
-          `${API_BASE}/coupons/${_id}/save`,
-          {},
-          { headers: { Authorization: `Bearer ${token}` } }
-        );
+        await api.post(`/coupons/${_id}/save`);
         setSaved(true);
         toast.success("Coupon saved");
       } else {
-        await axios.delete(
-          `${API_BASE}/coupons/${_id}/save`,
-          { headers: { Authorization: `Bearer ${token}` } }
-        );
+        await api.delete(`/coupons/${_id}/save`);
         setSaved(false);
         toast.success("Removed from saved");
       }

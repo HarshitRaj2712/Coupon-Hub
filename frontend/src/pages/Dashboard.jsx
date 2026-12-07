@@ -1,13 +1,11 @@
 import React, { useContext, useEffect, useState } from "react";
-import axios from "axios";
 import { useNavigate } from "react-router-dom";
+import api, { getAccessToken } from "../api/axios";
 import { AuthContext } from "../contexts/AuthContext";
-
-const API_BASE = "https://coupon-hub-1.onrender.com/api";
 
 export default function Dashboard() {
   const { user, token, logout } = useContext(AuthContext);
-  const accessToken = token || localStorage.getItem("token");
+  const accessToken = token || getAccessToken();
 
   const navigate = useNavigate();
 
@@ -18,23 +16,20 @@ export default function Dashboard() {
 
   /* ================= FETCH DASHBOARD DATA ================= */
   useEffect(() => {
-    if (!user || !token) return;
+    if (!user || !accessToken) {
+      setLoading(false);
+      return;
+    }
 
     async function fetchDashboard() {
       try {
         setLoading(true);
         setError("");
 
-        const config = {
-  headers: {
-    Authorization: `Bearer ${accessToken}`,
-  },
-};
-
-const [savedRes, myRes] = await Promise.all([
-  axios.get(`${API_BASE}/coupons/saved/list`, config),
-  axios.get(`${API_BASE}/coupons/my/list`, config),
-]);
+        const [savedRes, myRes] = await Promise.all([
+          api.get("/coupons/saved/list"),
+          api.get("/coupons/my/list"),
+        ]);
 
         setSavedCoupons(savedRes.data?.coupons || []);
         setMyCoupons(myRes.data?.coupons || []);
@@ -54,7 +49,7 @@ const [savedRes, myRes] = await Promise.all([
     }
 
     fetchDashboard();
-  }, [user, token, logout, navigate]);
+  }, [user, accessToken, logout, navigate]);
 
   /* ================= HANDLERS ================= */
   const handleEdit = (id) => {
@@ -65,11 +60,7 @@ const [savedRes, myRes] = await Promise.all([
     if (!window.confirm("Delete this coupon?")) return;
 
     try {
-      await axios.delete(`${API_BASE}/coupons/${id}`, {
-  headers: {
-    Authorization: `Bearer ${accessToken}`,
-  },
-});
+      await api.delete(`/coupons/${id}`);
 
       setMyCoupons((prev) => prev.filter((c) => c._id !== id));
     } catch (err) {

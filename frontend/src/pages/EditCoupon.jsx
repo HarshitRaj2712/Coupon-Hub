@@ -1,17 +1,15 @@
 import React, { useEffect, useState, useContext } from "react";
-import axios from "axios";
 import toast from "react-hot-toast";
 import { useParams, useNavigate } from "react-router-dom";
+import api, { getAccessToken } from "../api/axios";
 import { AuthContext } from "../contexts/AuthContext";
-
-const API_BASE = "https://coupon-hub-1.onrender.com/api";
 
 export default function EditCoupon() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { token } = useContext(AuthContext);
 
-  const accessToken = token || localStorage.getItem("token");
+  const accessToken = token || getAccessToken();
 
   const [form, setForm] = useState({
     title: "",
@@ -29,14 +27,7 @@ export default function EditCoupon() {
   useEffect(() => {
     async function fetchCoupon() {
       try {
-        const res = await axios.get(
-          `${API_BASE}/coupons/${id}`,
-          {
-            headers: {
-              Authorization: `Bearer ${accessToken}`,
-            },
-          }
-        );
+        const res = await api.get(`/coupons/${id}`);
 
         const c = res.data.coupon;
         setForm({
@@ -69,15 +60,7 @@ export default function EditCoupon() {
     try {
       setSaving(true);
 
-      await axios.put(
-        `${API_BASE}/coupons/${id}`,
-        form,
-        {
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-          },
-        }
-      );
+      await api.put(`/coupons/${id}`, form);
 
       toast.success("Coupon updated");
       navigate("/dashboard");
