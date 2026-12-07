@@ -1,26 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { Suspense, lazy, useEffect, useState } from "react";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { AuthProvider } from "./contexts/AuthContext";
 
 import Home from "./pages/Home";
-import Login from "./pages/Login";
-import Signup from "./pages/Signup";
-import Dashboard from "./pages/Dashboard";
-import AddCoupon from "./pages/AddCoupon";
-import EditCoupon from "./pages/EditCoupon";
-import AdminReports from "./pages/AdminReports";
-import SearchResults from "./pages/SearchResults";
-import AdminDashboard from "./pages/AdminDashboard";
-
-
-/* Footer pages */
-import About from "./pages/footer/About";
-import Contact from "./pages/footer/Contact";
-import Privacy from "./pages/footer/Privacy";
-import HowToFindDeals from "./pages/footer/HowToFindDeals";
-import HowListingWorks from "./pages/footer/HowListingWorks";
-import Terms from "./pages/footer/Terms";
-import FAQ from "./pages/footer/FAQ";
 
 /* Layout components */
 import Navbar from "./components/Navbar";
@@ -30,6 +12,33 @@ import FooterPro from "./components/FooterPro";
 import AdminRoute from "./components/AdminRoute";
 
 import "./App.css";
+
+/* Lazy-loaded secondary routes */
+const Login = lazy(() => import("./pages/Login"));
+const Signup = lazy(() => import("./pages/Signup"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const AddCoupon = lazy(() => import("./pages/AddCoupon"));
+const EditCoupon = lazy(() => import("./pages/EditCoupon"));
+const AdminReports = lazy(() => import("./pages/AdminReports"));
+const SearchResults = lazy(() => import("./pages/SearchResults"));
+const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
+
+/* Lazy-loaded footer pages */
+const About = lazy(() => import("./pages/footer/About"));
+const Contact = lazy(() => import("./pages/footer/Contact"));
+const Privacy = lazy(() => import("./pages/footer/Privacy"));
+const HowToFindDeals = lazy(() => import("./pages/footer/HowToFindDeals"));
+const HowListingWorks = lazy(() => import("./pages/footer/HowListingWorks"));
+const Terms = lazy(() => import("./pages/footer/Terms"));
+const FAQ = lazy(() => import("./pages/footer/FAQ"));
+
+function PageLoader() {
+  return (
+    <div className="py-20 text-center text-sm text-muted">
+      Loading page…
+    </div>
+  );
+}
 
 /* ================= LAYOUT WRAPPER ================= */
 function LayoutWrapper({ children }) {
@@ -89,64 +98,71 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <LayoutWrapper>
-          <Routes>
-            {/* PUBLIC */}
-            <Route path="/" element={<Home />} />
-            <Route path="/login" element={<Login />} />
-            <Route path="/signup" element={<Signup />} />
+          <Suspense fallback={<PageLoader />}>
+            <Routes>
+              {/* PUBLIC */}
+              <Route path="/" element={<Home />} />
+              <Route path="/login" element={<Login />} />
+              <Route path="/signup" element={<Signup />} />
+              <Route path="/search" element={<SearchResults />} />
 
-            {/* ADMIN */}
-            <Route path="/admin/reports" element={<AdminReports />} />
+              {/* PROTECTED */}
+              <Route
+                path="/dashboard"
+                element={
+                  <ProtectedRoute>
+                    <Dashboard />
+                  </ProtectedRoute>
+                }
+              />
 
-            {/* PROTECTED */}
-            <Route
-              path="/dashboard"
-              element={
-                <ProtectedRoute>
-                  <Dashboard />
-                </ProtectedRoute>
-              }
-            />
+              <Route
+                path="/add-coupon"
+                element={
+                  <ProtectedRoute>
+                    <AddCoupon />
+                  </ProtectedRoute>
+                }
+              />
 
-            <Route
-              path="/add-coupon"
-              element={
-                <ProtectedRoute>
-                  <AddCoupon />
-                </ProtectedRoute>
-              }
-            />
+              <Route
+                path="/edit-coupon/:id"
+                element={
+                  <ProtectedRoute>
+                    <EditCoupon />
+                  </ProtectedRoute>
+                }
+              />
 
-            <Route
-              path="/edit-coupon/:id"
-              element={
-                <ProtectedRoute>
-                  <EditCoupon />
-                </ProtectedRoute>
-              }
-            />
+              {/* ADMIN */}
+              <Route
+                path="/admin"
+                element={
+                  <AdminRoute>
+                    <AdminDashboard />
+                  </AdminRoute>
+                }
+              />
 
-            <Route
-              path="/admin"
-              element={
-                <AdminRoute>
-                  <AdminDashboard />
-                </AdminRoute>
-              }
-            />
+              <Route
+                path="/admin/reports"
+                element={
+                  <AdminRoute>
+                    <AdminReports />
+                  </AdminRoute>
+                }
+              />
 
-            <Route path="/search" element={<SearchResults />} />
-
-
-            {/* FOOTER PAGES */}
-            <Route path="/about" element={<About />} />
-            <Route path="/contact" element={<Contact />} />
-            <Route path="/privacy" element={<Privacy />} />
-            <Route path="/how-to-find-deals" element={<HowToFindDeals />} />
-            <Route path="/how-listing-works" element={<HowListingWorks />} />
-            <Route path="/terms" element={<Terms />} />
-            <Route path="/faq" element={<FAQ />} />
-          </Routes>
+              {/* FOOTER PAGES */}
+              <Route path="/about" element={<About />} />
+              <Route path="/contact" element={<Contact />} />
+              <Route path="/privacy" element={<Privacy />} />
+              <Route path="/how-to-find-deals" element={<HowToFindDeals />} />
+              <Route path="/how-listing-works" element={<HowListingWorks />} />
+              <Route path="/terms" element={<Terms />} />
+              <Route path="/faq" element={<FAQ />} />
+            </Routes>
+          </Suspense>
         </LayoutWrapper>
       </AuthProvider>
     </BrowserRouter>

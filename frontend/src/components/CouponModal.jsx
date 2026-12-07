@@ -5,7 +5,7 @@ import api from "../api/axios";
 import { AuthContext } from "../contexts/AuthContext";
 import { trackEvent } from "../utils/analytics";
 
-export default function CouponModal({ coupon, onClose }) {
+export default function CouponModal({ coupon, onClose, onSaveChange }) {
   const { user } = useContext(AuthContext);
 
   const [copied, setCopied] = useState(false);
@@ -22,17 +22,21 @@ export default function CouponModal({ coupon, onClose }) {
     expiryDate = null,
     description = "",
     sourceUrl = "#",
+    isSaved = false,
     savedBy = [],
   } = coupon || {};
 
   useEffect(() => {
-    const userId = user?.id || user?._id;
-    if (userId && savedBy.some((id) => String(id) === String(userId))) {
-      setSaved(true);
-    } else {
+    if (!user) {
       setSaved(false);
+      return;
     }
-  }, [user, savedBy]);
+    const userId = user.id || user._id;
+    const matched =
+      Boolean(isSaved) ||
+      (userId && Array.isArray(savedBy) && savedBy.some((id) => String(id) === String(userId)));
+    setSaved(Boolean(matched));
+  }, [user, isSaved, savedBy]);
 
   /* ================= RECENTLY VIEWED (FRONTEND ONLY) ================= */
   useEffect(() => {
@@ -88,10 +92,12 @@ export default function CouponModal({ coupon, onClose }) {
       if (!saved) {
         await api.post(`/coupons/${_id}/save`);
         setSaved(true);
+        onSaveChange?.(_id, true);
         toast.success("Coupon saved");
       } else {
         await api.delete(`/coupons/${_id}/save`);
         setSaved(false);
+        onSaveChange?.(_id, false);
         toast.success("Removed from saved");
       }
     } catch {

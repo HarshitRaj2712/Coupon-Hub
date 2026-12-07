@@ -1,10 +1,10 @@
 // src/pages/AdminReports.jsx
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import api from "../api/axios";
 import toast from "react-hot-toast";
 import { readEvents, clearEvents, trackEvent } from "../utils/analytics";
 
-/* ---------- helpers (localStorage based) ---------- */
+/* ---------- helpers (browser-localStorage based) ---------- */
 function getReportedStatus(id) {
   try {
     return localStorage.getItem(`coupon_reported_${id}`) === "1";
@@ -19,6 +19,37 @@ function getWorkingCount(id) {
   } catch {
     return 0;
   }
+}
+
+function collectLocalCouponIds() {
+  const ids = new Set();
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key) continue;
+      if (key.startsWith("coupon_reported_") && localStorage.getItem(key) === "1") {
+        ids.add(key.slice("coupon_reported_".length));
+      } else if (key.startsWith("coupon_works_")) {
+        const val = parseInt(localStorage.getItem(key) || "0", 10);
+        if (val > 0) {
+          ids.add(key.slice("coupon_works_".length));
+        }
+      }
+    }
+  } catch {
+    // ignore storage read errors
+  }
+  return Array.from(ids);
+}
+
+function buildReportedList(couponsList) {
+  return couponsList
+    .map((c) => ({
+      ...c,
+      reported: getReportedStatus(c._id),
+      workingCount: getWorkingCount(c._id),
+    }))
+    .filter((c) => c.reported || c.workingCount > 0);
 }
 
 function clearReportFor(id) {
@@ -48,42 +79,51 @@ export default function AdminReports() {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    loadData();
+  const syncFromLocal = useCallback((sourceCoupons) => {
+    setReportedList(buildReportedList(sourceCoupons));
+    setEvents(readEvents());
   }, []);
 
-  async function loadData() {
-    try {
-      setLoading(true);
+  useEffect(() => {
+    const controller = new AbortController();
 
-      // fetch coupons from backend
-      const res = await api.get("/coupons");
-      const allCoupons = res.data.coupons || [];
-      setCoupons(allCoupons);
+    async function loadData() {
+      try {
+        setLoading(true);
+        const targetIds = collectLocalCouponIds();
 
-      // build report list
-      const list = allCoupons
-        .map(c => ({
-          ...c,
-          reported: getReportedStatus(c._id),
-          workingCount: getWorkingCount(c._id),
-        }))
-        .filter(c => c.reported || c.workingCount > 0);
+        let fetchedCoupons = [];
+        if (targetIds.length > 0) {
+          const res = await api.get("/coupons/admin/all", {
+            params: { ids: targetIds.join(",") },
+            signal: controller.signal,
+          });
+          fetchedCoupons = res.data?.coupons || [];
+        }
 
-      setReportedList(list);
-      setEvents(readEvents());
-    } catch (err) {
-      console.error("AdminReports fetch error:", err);
-      toast.error("Failed to load reports");
-    } finally {
-      setLoading(false);
+        setCoupons(fetchedCoupons);
+        syncFromLocal(fetchedCoupons);
+      } catch (err) {
+        if (err.name === "CanceledError" || err.code === "ERR_CANCELED") {
+          return;
+        }
+        console.error("AdminReports fetch error:", err);
+        toast.error("Failed to load reports");
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
     }
-  }
+
+    loadData();
+    return () => controller.abort();
+  }, [syncFromLocal]);
 
   const onClearReport = (id) => {
     if (clearReportFor(id)) {
       toast.success("Report cleared");
-      loadData();
+      syncFromLocal(coupons);
     } else {
       toast.error("Failed to clear report");
     }
@@ -92,7 +132,7 @@ export default function AdminReports() {
   const onResetWorks = (id) => {
     if (resetWorkingCountFor(id)) {
       toast.success("Working count reset");
-      loadData();
+      syncFromLocal(coupons);
     } else {
       toast.error("Failed to reset working count");
     }
@@ -105,14 +145,16 @@ export default function AdminReports() {
   };
 
   const onResetAll = () => {
-    coupons.forEach(c => {
+    collectLocalCouponIds().forEach((id) => {
       try {
-        localStorage.removeItem(`coupon_reported_${c._id}`);
-        localStorage.removeItem(`coupon_works_${c._id}`);
-      } catch {}
+        localStorage.removeItem(`coupon_reported_${id}`);
+        localStorage.removeItem(`coupon_works_${id}`);
+      } catch {
+        // ignore storage errors
+      }
     });
     clearEvents();
-    loadData();
+    syncFromLocal(coupons);
     toast.success("Reset reports and working counts");
   };
 
@@ -127,8 +169,13 @@ export default function AdminReports() {
   return (
     <div className="container mx-auto p-4">
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-semibold">Admin / Reports</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
+        <div>
+          <h1 className="text-2xl font-semibold">Admin / Reports</h1>
+          <p className="text-xs text-muted mt-1">
+            Reports, working counts, and analytics events shown here are stored locally in this browser (localStorage).
+          </p>
+        </div>
         <div className="flex gap-2">
           <button
             onClick={onClearAllEvents}
@@ -146,18 +193,18 @@ export default function AdminReports() {
       </div>
 
       {/* Reported coupons */}
-      <section className="mb-8">
+      <section className="mb-8 mt-6">
         <h2 className="text-lg font-medium mb-3">
-          Reported Coupons & Working Counts
+          Reported Coupons & Working Counts (Browser-Local)
         </h2>
 
         {reportedList.length === 0 ? (
           <div className="text-gray-500">
-            No reported coupons or activity found.
+            No reported coupons or activity found in this browser.
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {reportedList.map(c => (
+            {reportedList.map((c) => (
               <div
                 key={c._id}
                 className="bg-white border rounded p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
@@ -203,7 +250,7 @@ export default function AdminReports() {
       {/* Analytics */}
       <section>
         <h2 className="text-lg font-medium mb-3">
-          Analytics Events (latest first)
+          Analytics Events (Browser-Local, latest first)
         </h2>
 
         <div className="mb-3 text-sm text-gray-500">

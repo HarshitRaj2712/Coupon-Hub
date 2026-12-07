@@ -42,5 +42,7 @@ export function readEvents() {
 export function clearEvents() {
   try {
     localStorage.removeItem(STORAGE_KEY);
-  } catch {}
+  } catch {
+    // ignore storage errors
+  }
 }

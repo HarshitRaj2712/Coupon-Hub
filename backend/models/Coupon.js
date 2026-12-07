@@ -86,4 +86,18 @@ const couponSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// Preserve expiryDate TTL policy above (expireAfterSeconds: 0) while indexing common query shapes
+couponSchema.index({ createdAt: -1, expiryDate: 1 });
+couponSchema.index(
+  { store: 1, createdAt: -1, expiryDate: 1 },
+  { collation: { locale: "en", strength: 2 } }
+);
+couponSchema.index(
+  { category: 1, createdAt: -1, expiryDate: 1 },
+  { collation: { locale: "en", strength: 2 } }
+);
+couponSchema.index({ createdBy: 1, createdAt: -1, expiryDate: 1 });
+couponSchema.index({ savedBy: 1, createdAt: -1, expiryDate: 1 });
+couponSchema.index({ savesCount: -1 });
+
 module.exports = mongoose.model("Coupon", couponSchema);

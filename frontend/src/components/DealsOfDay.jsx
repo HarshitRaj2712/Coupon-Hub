@@ -4,7 +4,12 @@ import React, { useMemo } from "react";
 export default function DealsOfTheDay({ coupons = [] }) {
   const deal = useMemo(() => {
     if (!coupons.length) return null;
-    return coupons[Math.floor(Math.random() * coupons.length)];
+    const dayKey = new Date().toISOString().slice(0, 10);
+    let hash = 0;
+    for (let i = 0; i < dayKey.length; i++) {
+      hash = (hash * 31 + dayKey.charCodeAt(i)) >>> 0;
+    }
+    return coupons[hash % coupons.length];
   }, [coupons]);
 
   if (!deal) return null;

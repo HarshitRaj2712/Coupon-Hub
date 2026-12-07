@@ -72,7 +72,10 @@ export default function TopStores({ coupons = [] }) {
                   <img
                     src={STORE_LOGOS[store]}
                     alt={`${store} logo`}
+                    width={32}
+                    height={32}
                     loading="lazy"
+                    decoding="async"
                     className="w-8 h-8 object-contain"
                   />
                 </div>

@@ -1,13 +1,14 @@
 // src/components/RecentlyViewed.jsx
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 
 export default function RecentlyViewed() {
-  const [items, setItems] = useState([]);
-
-  useEffect(() => {
-    const data = JSON.parse(localStorage.getItem("recentCoupons")) || [];
-    setItems(data);
-  }, []);
+  const [items] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("recentCoupons")) || [];
+    } catch {
+      return [];
+    }
+  });
 
   if (!items.length) return null;
 

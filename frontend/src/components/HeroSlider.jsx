@@ -78,6 +78,11 @@ export default function HeroSlider({
                 <img
                   src={src}
                   alt={`banner-${i + 1}`}
+                  width={856}
+                  height={310}
+                  loading={i === 0 ? "eager" : "lazy"}
+                  fetchPriority={i === 0 ? "high" : "auto"}
+                  decoding="async"
                   className="w-full h-full object-cover"
                   draggable={false}
                 />

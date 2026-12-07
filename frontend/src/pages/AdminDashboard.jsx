@@ -14,30 +14,55 @@ import {
   ResponsiveContainer,
 } from "recharts";
 
+const ADMIN_PAGE_LIMIT = 24;
+
 export default function AdminDashboard() {
   const { user } = useContext(AuthContext);
   const admin = isAdmin(user);
 
   const [coupons, setCoupons] = useState([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [summary, setSummary] = useState({
+    totalCoupons: 0,
+    totalSaves: 0,
+    totalViews: 0,
+    topSavedCoupons: [],
+  });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!admin) return;
 
+    const controller = new AbortController();
+
     async function fetchAllCoupons() {
       try {
         setLoading(true);
-        const res = await api.get("/coupons/admin/all");
-        setCoupons(res.data.coupons || []);
+        const res = await api.get("/coupons/admin/all", {
+          params: { page, limit: ADMIN_PAGE_LIMIT },
+          signal: controller.signal,
+        });
+        setCoupons(res.data?.coupons || []);
+        setTotalPages(Math.max(res.data?.totalPages || 1, 1));
+        if (res.data?.summary) {
+          setSummary(res.data.summary);
+        }
       } catch (err) {
+        if (err.name === "CanceledError" || err.code === "ERR_CANCELED") {
+          return;
+        }
         toast.error("Failed to load coupons");
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     }
 
     fetchAllCoupons();
-  }, [admin]);
+    return () => controller.abort();
+  }, [admin, page]);
 
   if (!admin) {
     return (
@@ -47,28 +72,7 @@ export default function AdminDashboard() {
     );
   }
 
-  /* ================= SUMMARY DATA ================= */
-  const totalCoupons = coupons.length;
-
-  const totalSaves = coupons.reduce(
-    (sum, c) => sum + (c.savesCount || 0),
-    0
-  );
-
-  const totalViews = coupons.reduce(
-    (sum, c) => sum + (c.views || 0),
-    0
-  );
-
-  /* ================= BAR CHART DATA ================= */
-  const topSavedCoupons = coupons
-    .filter((c) => (c.savesCount || 0) > 0)
-    .sort((a, b) => b.savesCount - a.savesCount)
-    .slice(0, 5)
-    .map((c) => ({
-      name: c.title || c.store,
-      saves: c.savesCount,
-    }));
+  const { totalCoupons, totalSaves, totalViews, topSavedCoupons } = summary;
 
   return (
     <div className="container mx-auto px-4 pt-24">
@@ -147,11 +151,37 @@ export default function AdminDashboard() {
       {loading ? (
         <p className="text-muted">Loading coupons…</p>
       ) : coupons.length ? (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {coupons.map((c) => (
-            <CouponCard key={c._id} coupon={c} />
-          ))}
-        </div>
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {coupons.map((c) => (
+              <CouponCard key={c._id} coupon={c} />
+            ))}
+          </div>
+
+          {totalPages > 1 && (
+            <div className="mt-8 flex items-center justify-center gap-3">
+              <button
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page <= 1}
+                className="px-4 py-2 rounded-lg border text-sm disabled:opacity-50"
+                style={{ borderColor: "var(--border-color)" }}
+              >
+                Previous
+              </button>
+              <span className="text-sm text-muted">
+                Page {page} of {totalPages}
+              </span>
+              <button
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page >= totalPages}
+                className="px-4 py-2 rounded-lg border text-sm disabled:opacity-50"
+                style={{ borderColor: "var(--border-color)" }}
+              >
+                Next
+              </button>
+            </div>
+          )}
+        </>
       ) : (
         <p className="text-muted">No coupons found.</p>
       )}

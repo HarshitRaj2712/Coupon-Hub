@@ -6,15 +6,15 @@ const crypto = require('crypto');
 
 const User = require('../models/User');
 const RefreshToken = require('../models/RefreshToken');
+const { getAccessSecret } = require('../middleware/auth');
 
-const JWT_ACCESS_SECRET = process.env.JWT_ACCESS_SECRET || 'dev_access_secret';
 const JWT_ACCESS_EXPIRES = process.env.JWT_ACCESS_EXPIRES || '15m';
 const REFRESH_TOKEN_EXPIRES_DAYS = parseInt(process.env.REFRESH_TOKEN_EXPIRES_DAYS || '30', 10);
 
 // helpers
 function signAccessToken(user) {
   const payload = { id: user._id.toString(), email: user.email, roles: user.roles || [] };
-  return jwt.sign(payload, JWT_ACCESS_SECRET, { expiresIn: JWT_ACCESS_EXPIRES });
+  return jwt.sign(payload, getAccessSecret(), { expiresIn: JWT_ACCESS_EXPIRES });
 }
 
 function generateRefreshTokenString() {

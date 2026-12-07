@@ -45,20 +45,21 @@ export default function FooterPro() {
             {/* SOCIAL LINKS */}
             <div className="mt-4 flex gap-3">
               {[
-                { Icon: Facebook, link: "https://facebook.com" },
-                { Icon: Twitter, link: "https://twitter.com" },
-                { Icon: Instagram, link: "https://instagram.com" },
-                { Icon: Linkedin, link: "https://linkedin.com" },
-                { Icon: Github, link: "https://github.com" },
-              ].map(({ Icon, link }, i) => (
+                { label: "Facebook", icon: <Facebook size={16} />, link: "https://facebook.com" },
+                { label: "Twitter", icon: <Twitter size={16} />, link: "https://twitter.com" },
+                { label: "Instagram", icon: <Instagram size={16} />, link: "https://instagram.com" },
+                { label: "LinkedIn", icon: <Linkedin size={16} />, link: "https://linkedin.com" },
+                { label: "GitHub", icon: <Github size={16} />, link: "https://github.com" },
+              ].map((item) => (
                 <a
-                  key={i}
-                  href={link}
+                  key={item.label}
+                  href={item.link}
+                  aria-label={item.label}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="p-2 rounded-md hover:bg-white/10 transition"
                 >
-                  <Icon size={16} />
+                  {item.icon}
                 </a>
               ))}
             </div>

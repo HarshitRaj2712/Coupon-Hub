@@ -3,7 +3,7 @@ import React, { useState } from "react";
 import CouponCard from "./CouponCard";
 import CouponModal from "./CouponModal";
 
-export default function CouponList({ coupons = [] }) {
+export default function CouponList({ coupons = [], onSaveChange }) {
   const [modalCoupon, setModalCoupon] = useState(null);
 
   if (!Array.isArray(coupons) || coupons.length === 0) {
@@ -44,6 +44,12 @@ export default function CouponList({ coupons = [] }) {
         <CouponModal
           coupon={modalCoupon}
           onClose={() => setModalCoupon(null)}
+          onSaveChange={(id, saved) => {
+            setModalCoupon((prev) =>
+              prev && prev._id === id ? { ...prev, isSaved: saved } : prev
+            );
+            onSaveChange?.(id, saved);
+          }}
         />
       )}
     </>

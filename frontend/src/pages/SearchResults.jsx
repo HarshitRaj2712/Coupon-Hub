@@ -7,42 +7,71 @@ import CouponModal from "../components/CouponModal";
 import LoginRequiredModal from "../components/LoginRequiredModal";
 import { AuthContext } from "../contexts/AuthContext";
 
+const PAGE_LIMIT = 12;
+
 export default function SearchResults() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const q = searchParams.get("q") || "";
+  const page = Math.max(parseInt(searchParams.get("page") || "1", 10) || 1, 1);
 
   const { user, token } = useContext(AuthContext);
   const accessToken = token || getAccessToken();
-  const currentUserId = user?.id || user?._id;
 
   const [coupons, setCoupons] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reloadTick, setReloadTick] = useState(0);
   const [activeCoupon, setActiveCoupon] = useState(null);
   const [showLogin, setShowLogin] = useState(false);
 
   /* ================= FETCH SEARCH RESULTS ================= */
   useEffect(() => {
-    if (!q) {
+    const trimmed = q.trim();
+    if (!trimmed) {
       setCoupons([]);
+      setTotal(0);
+      setTotalPages(0);
+      setError("");
       setLoading(false);
       return;
     }
 
+    const controller = new AbortController();
+
     async function fetchResults() {
       try {
         setLoading(true);
-        const res = await api.get(`/coupons?search=${encodeURIComponent(q)}`);
-        setCoupons(res.data.coupons || []);
+        setError("");
+        const res = await api.get("/coupons", {
+          params: { search: trimmed, page, limit: PAGE_LIMIT },
+          signal: controller.signal,
+        });
+        setCoupons(res.data?.coupons || []);
+        setTotal(res.data?.total ?? 0);
+        setTotalPages(res.data?.totalPages ?? 0);
       } catch (err) {
+        if (err.name === "CanceledError" || err.code === "ERR_CANCELED") {
+          return;
+        }
         console.error("Search fetch failed", err);
         setCoupons([]);
+        setError("Failed to fetch search results. Please try again.");
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     }
 
     fetchResults();
-  }, [q]);
+    return () => controller.abort();
+  }, [q, page, reloadTick]);
+
+  const goToPage = (nextPage) => {
+    setSearchParams({ q, page: String(nextPage) });
+  };
 
   /* ================= SHOW COUPON ================= */
   const handleShowCoupon = (coupon) => {
@@ -53,7 +82,16 @@ export default function SearchResults() {
     setActiveCoupon(coupon);
   };
 
-  /* ================= SAVE COUPON ================= */
+  /* ================= SAVE / UNSAVE SYNC ================= */
+  const handleSaveChange = (id, saved) => {
+    setCoupons((prev) =>
+      prev.map((c) => (c._id === id ? { ...c, isSaved: saved } : c))
+    );
+    setActiveCoupon((prev) =>
+      prev && prev._id === id ? { ...prev, isSaved: saved } : prev
+    );
+  };
+
   const handleSave = async (id) => {
     if (!accessToken) {
       setShowLogin(true);
@@ -62,23 +100,12 @@ export default function SearchResults() {
 
     try {
       await api.post(`/coupons/${id}/save`);
-
-      setCoupons((prev) =>
-        prev.map((c) =>
-          c._id === id
-            ? {
-                ...c,
-                savedBy: [...(c.savedBy || []), currentUserId],
-              }
-            : c
-        )
-      );
+      handleSaveChange(id, true);
     } catch (err) {
       console.error("Save coupon failed", err);
     }
   };
 
-  /* ================= UNSAVE COUPON ================= */
   const handleUnsave = async (id) => {
     if (!accessToken) {
       setShowLogin(true);
@@ -87,19 +114,7 @@ export default function SearchResults() {
 
     try {
       await api.delete(`/coupons/${id}/save`);
-
-      setCoupons((prev) =>
-        prev.map((c) =>
-          c._id === id
-            ? {
-                ...c,
-                savedBy: (c.savedBy || []).filter(
-                  (uid) => String(uid) !== String(currentUserId)
-                ),
-              }
-            : c
-        )
-      );
+      handleSaveChange(id, false);
     } catch (err) {
       console.error("Unsave coupon failed", err);
     }
@@ -107,24 +122,67 @@ export default function SearchResults() {
 
   return (
     <div className="container mx-auto px-4 pt-24">
-      <h1 className="text-xl font-semibold mb-4">
-        Search results for “{q}”
-      </h1>
+      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
+        <h1 className="text-xl font-semibold">
+          Search results for “{q}”
+        </h1>
+        {!loading && !error && total > 0 && (
+          <span className="text-sm text-muted">
+            {total} {total === 1 ? "result" : "results"}
+          </span>
+        )}
+      </div>
 
       {loading ? (
         <CouponSkeleton />
-      ) : coupons.length ? (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {coupons.map((c) => (
-            <CouponCard
-              key={c._id}
-              coupon={c}
-              onShow={() => handleShowCoupon(c)}
-              onSave={() => handleSave(c._id)}
-              onUnsave={() => handleUnsave(c._id)}
-            />
-          ))}
+      ) : error ? (
+        <div className="card-default p-8 text-center space-y-3">
+          <p className="text-red-500 text-sm">{error}</p>
+          <button
+            onClick={() => setReloadTick((t) => t + 1)}
+            className="btn-gradient px-4 py-2 rounded-lg text-sm"
+          >
+            Retry
+          </button>
         </div>
+      ) : coupons.length ? (
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {coupons.map((c) => (
+              <CouponCard
+                key={c._id}
+                coupon={c}
+                onShow={() => handleShowCoupon(c)}
+                onSave={() => handleSave(c._id)}
+                onUnsave={() => handleUnsave(c._id)}
+              />
+            ))}
+          </div>
+
+          {totalPages > 1 && (
+            <div className="mt-8 flex items-center justify-center gap-3">
+              <button
+                onClick={() => goToPage(page - 1)}
+                disabled={page <= 1}
+                className="px-4 py-2 rounded-lg border text-sm disabled:opacity-50"
+                style={{ borderColor: "var(--border-color)" }}
+              >
+                Previous
+              </button>
+              <span className="text-sm text-muted">
+                Page {page} of {totalPages}
+              </span>
+              <button
+                onClick={() => goToPage(page + 1)}
+                disabled={page >= totalPages}
+                className="px-4 py-2 rounded-lg border text-sm disabled:opacity-50"
+                style={{ borderColor: "var(--border-color)" }}
+              >
+                Next
+              </button>
+            </div>
+          )}
+        </>
       ) : (
         <p className="text-muted">No results found.</p>
       )}
@@ -140,6 +198,7 @@ export default function SearchResults() {
         <CouponModal
           coupon={activeCoupon}
           onClose={() => setActiveCoupon(null)}
+          onSaveChange={handleSaveChange}
         />
       )}
     </div>
